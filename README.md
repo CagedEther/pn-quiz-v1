@@ -1,176 +1,211 @@
-# Welcome to your Lovable project
+# PubNub Real-Time Quiz Application
 
-## Project info
+A multiplayer quiz application built with React, TypeScript, and PubNub for real-time messaging and presence detection. This application supports host and participant roles with live leaderboards, question management, and answer collection.
 
-**URL**: https://lovable.dev/projects/1b975cee-3400-430f-bd8f-b6b37ce3aba4
+## 🎯 Key Features
 
-## How can I edit this code?
+- **Real-time multiplayer quiz gameplay**
+- **Host and participant role management**
+- **Live leaderboard with scoring system**
+- **Question timer and answer collection**
+- **Presence tracking** (see who's online)
+- **Auto-switching to new games** when host launches
+- **Late-join support** with state recovery
+- **Modern UI** with dark/light theme support
 
-There are several ways of editing your application.
+## ⚠️ Important Limitations
 
-**Use Lovable**
+- **Single Quiz Instance**: This application is designed to run **one quiz at a time globally**. The active game state is managed through a global hub, and all players automatically join the currently active game.
+- **Client-Side Authority**: The host tab acts as the referee. If the host tab closes, score adjudication stops (though players can still submit answers).
+- **In-Memory State**: Scores are stored in-memory per host session. For persistence, consider using PubNub Objects or a backend service.
 
-Simply visit the [Lovable Project](https://lovable.dev/projects/1b975cee-3400-430f-bd8f-b6b37ce3aba4) and start prompting.
+## 🚀 Quick Start
 
-Changes made via Lovable will be committed automatically to this repo.
+### Prerequisites
 
-**Use your preferred IDE**
+- Node.js (v16 or higher)
+- npm or yarn package manager
 
-If you want to work locally using your own IDE, you can clone this repo and push changes. Pushed changes will also be reflected in Lovable.
+### Installation
 
-The only requirement is having Node.js & npm installed - [install with nvm](https://github.com/nvm-sh/nvm#installing-and-updating)
+```bash
+# Clone the repository
+git clone https://github.com/CagedEther/pn-quiz-v1.git
+cd pn-quiz-v1
 
-Follow these steps:
+# Install dependencies
+npm install
 
-```sh
-# Step 1: Clone the repository using the project's Git URL.
-git clone <YOUR_GIT_URL>
-
-# Step 2: Navigate to the project directory.
-cd <YOUR_PROJECT_NAME>
-
-# Step 3: Install the necessary dependencies.
-npm i
-
-# Step 4: Start the development server with auto-reloading and an instant preview.
+# Start development server
 npm run dev
 ```
 
-**Edit a file directly in GitHub**
+### PubNub Configuration
 
-- Navigate to the desired file(s).
-- Click the "Edit" button (pencil icon) at the top right of the file view.
-- Make your changes and commit the changes.
+The application uses environment variables for PubNub keys:
 
-**Use GitHub Codespaces**
+1. Create a `.env` file in the project root:
 
-- Navigate to the main page of your repository.
-- Click on the "Code" button (green button) near the top right.
-- Select the "Codespaces" tab.
-- Click on "New codespace" to launch a new Codespace environment.
-- Edit files directly within the Codespace and commit and push your changes once you're done.
+```env
+VITE_PUB_KEY=your_pubnub_publish_key_here
+VITE_SUB_KEY=your_pubnub_subscribe_key_here
+```
 
-## What technologies are used for this project?
+2. **Fallback Keys**: If no environment variables are provided, the app uses demo keys defined in `src/lib/pubnub.ts`:
+   - Publish Key: `pub-c-ae000dbe-232b-4d1a-934c-174f9c9f7439`
+   - Subscribe Key: `sub-c-b4bc397b-3a3b-46d6-8ed0-e28e9aa4f6f3`
 
-This project is built with:
+3. **Getting PubNub Keys**: 
+   - Sign up at [PubNub Admin Portal](https://admin.pubnub.com/)
+   - Create a new app and keyset
+   - Copy your Publish and Subscribe keys
 
-- Vite
-- TypeScript
-- React
-- shadcn-ui
-- Tailwind CSS
+For detailed PubNub setup instructions, see [PUBNUB_SETUP.md](./PUBNUB_SETUP.md).
 
-## How can I deploy this project?
+## 🏗️ Architecture
 
-Simply open [Lovable](https://lovable.dev/projects/1b975cee-3400-430f-bd8f-b6b37ce3aba4) and click on Share -> Publish.
+### Channel Structure
 
-## Can I connect a custom domain to my Lovable project?
+The application uses a structured channel naming convention:
 
-Yes, you can!
+- **Questions**: `quiz.question.<gameId>` - Host publishes questions
+- **Answers**: `quiz.answers.<gameId>` - Players submit answers  
+- **Events**: `quiz.events.<gameId>` - Referee publishes results (first_correct, leaderboard)
+- **Per-game meta**: `quiz.meta.<gameId>` - Persistent game state via PubNub Objects
+- **Global hub meta**: `quiz.meta.hub` - Tracks current active game
+- **Lobby broadcast**: `quiz.lobby` - Notifies all players of game changes
 
-To connect a domain, navigate to Project > Settings > Domains and click Connect Domain.
+### Authority Model (Client-Referee)
 
-Read more here: [Setting up a custom domain](https://docs.lovable.dev/tips-tricks/custom-domain#step-by-step-guide)
+- **Host Tab**: Acts as the referee, processes answers, determines winners using message timetokens, publishes leaderboard updates
+- **Player Tabs**: Submit answers and listen for results
+- **Single Source of Truth**: Only one host should be active per game to avoid conflicts
 
-## Client-Referee Mode (No Functions)
+### Game Flow
 
-### Channel conventions
+1. **Host launches game** → Generates gameId, initializes Objects, broadcasts to lobby
+2. **Players auto-join** → Receive lobby broadcast, switch to new game automatically  
+3. **Questions published** → Host sends questions, players submit answers
+4. **Real-time scoring** → Host processes answers, updates leaderboard
+5. **Late joiners supported** → Fetch current state from Objects + History
 
-- Questions: `quiz.question.<gameId>`
-- Answers: `quiz.answers.<gameId>`
-- Events: `quiz.events.<gameId>`
-- Meta: `quiz.meta.<gameId>` (Objects)
+## 📁 Project Structure
 
-### How authority works (no PubNub Functions)
+```
+src/
+├── components/
+│   ├── QuizApp.tsx           # Main quiz interface
+│   ├── LeaderboardPanel.tsx  # Real-time leaderboard
+│   └── ui/                   # shadcn/ui components
+├── hooks/
+│   ├── usePubNub.ts          # PubNub client management
+│   ├── usePresence.ts        # Presence tracking
+│   ├── usePubNubAnswers.ts   # Answer collection
+│   ├── usePubNubQuestion.ts  # Question management
+│   └── useActiveGame.ts      # Active game state
+├── lib/
+│   ├── pubnub.ts             # PubNub configuration
+│   ├── objects.ts            # PubNub Objects API helpers
+│   ├── history.ts            # Message history utilities
+│   └── hub.ts                # Game hub management
+├── pages/
+│   ├── Index.tsx             # Player view
+│   └── Host.tsx              # Host view
+└── types/
+    └── pubnub.ts             # TypeScript definitions
+```
 
-- Exactly one **host tab** runs the referee logic:
-    - Subscribes to `quiz.answers.<gameId>`
-    - Picks **first correct** using message `timetoken`
-    - Publishes `first_correct` and `leaderboard` to `quiz.events.<gameId>`
-- All **player tabs**:
-    - Publish to `quiz.answers.<gameId>`
-    - Subscribe to `quiz.events.<gameId>` and render results
-- In dev, correctness uses `DEV_ANSWERS` in the host. Replace with your own mechanism as needed.
+## 🛠️ Technology Stack
 
-### Limitations in client-referee mode
+- **Frontend**: React 18, TypeScript
+- **Styling**: Tailwind CSS, shadcn/ui components
+- **Real-time**: PubNub JavaScript SDK v9.9.0
+- **Build Tool**: Vite
+- **Router**: React Router DOM v6
+- **Forms**: React Hook Form with Zod validation
+- **State Management**: React Query for server state
 
-- If the host tab closes, adjudication stops (players can still send answers, but no new awards will be published).
-- Scores and locks are **in-memory** per host session (not persisted). For persistence, use PubNub Objects or your own backend.
-- Race conditions are minimized by using PubNub `timetoken`, but only if a single host is acting as the referee.
+## 🧪 Testing
 
-### Recommended hardening (later)
+### Manual Testing Checklist
 
-- Promote to PubNub Functions or a backend service for server-side authority.
-- Add PAM to restrict:
-    - Players: write to `quiz.answers.<gameId>` only.
-    - Host: write to `quiz.events.<gameId>` and read from `quiz.answers.<gameId>`.
-- Store scoreboard and round state in PubNub Objects (App Context) so late joiners fetch the current state.
+- [ ] Open two tabs with the same gameId — mark one as host
+- [ ] Publish a question from host
+- [ ] Submit correct answer in Tab A, then Tab B:
+  - Only ONE `first_correct` event appears
+  - Leaderboard increments winner's score by +10
+- [ ] Submit wrong answer: No `first_correct` emitted
+- [ ] Close host tab: Players can still send answers, but no adjudication
+- [ ] Reopen host tab: Adjudication resumes for new questions
+- [ ] Test late join: Open new player tab mid-game, verify state recovery
 
-### Test checklist
+### Active Game Hub Testing
 
-- [ ]  Open **two tabs** with the same `gameId` — mark one as `isHost`.
-- [ ]  Publish a question (Step 1).
-- [ ]  Click the **correct** answer in Tab A, then in Tab B:
-    
-    - Only ONE `first_correct` event appears.
-    
-    - Leaderboard increments the winner's score by +10.
-    
-- [ ]  Click a **wrong** answer:
-    
-    - No `first_correct` is emitted.
-    
-- [ ]  Close the host tab:
-    
-    - Players can still send answers, but no adjudication occurs (expected).
-    
-- [ ]  Reopen a host tab:
-    
-    - Adjudication resumes for new questions.
+- [ ] Host launches → players immediately join the new gameId
+- [ ] Questions publish and render live
+- [ ] Late joiners fetch current question and leaderboard
+- [ ] Players automatically switch when host launches new game
 
-## Late Join State
+## 🚀 Deployment
 
-### Data Sources
-- **Objects** (`quiz.meta.<gameId>`) → leaderboard, currentQuestionId, status
-- **History** → last question (from `quiz.question.<gameId>`) and last `leaderboard` event (from `quiz.events.<gameId>`)
+### Build for Production
 
-### Join Order
-1. **Objects** → Current persistent state (leaderboard, current question ID, game status)  
-2. **History** → Last question content and fallback leaderboard if Objects unavailable
-3. **Live subscribe** → Real-time events going forward
+```bash
+npm run build
+```
 
-### Client-Referee Caveats
-- If host tab closes, adjudication pauses (players can still send answers, but no new awards published)
-- State persists only as last written Objects + History 
-- New host tabs can resume adjudication by rehydrating from Objects/History
+### Deploy to Vercel
 
-## Active Game Hub (with quiz.question.<gameId>)
+The project includes a `vercel.json` configuration file. Simply connect your repository to Vercel and deploy.
 
-### How it works
-- Host clicks **Launch New Quiz** → generates a `gameId`, initializes `quiz.meta.<gameId>`, sets `quiz.meta.hub.currentGameId`, broadcasts `{ type: 'active_changed', gameId }` to `quiz.lobby`.
-- Players:
-  - On load, read `quiz.meta.hub` for `currentGameId`.
-  - Also listen to `quiz.lobby` for `active_changed` to switch live.
-  - Subscribe to `quiz.question.<gameId>`, publish to `quiz.answers.<gameId>`, listen to `quiz.events.<gameId>`.
+### Environment Variables for Production
 
-### Channel Architecture
-- **Questions**: `quiz.question.<gameId>` (hosts publish questions here)
-- **Answers**: `quiz.answers.<gameId>` (players publish answers here)  
-- **Events**: `quiz.events.<gameId>` (referee publishes first_correct, leaderboard)
-- **Per-game meta**: `quiz.meta.<gameId>` (persistent game state via Objects)
-- **Global hub meta**: `quiz.meta.hub` (tracks current active game)
-- **Lobby broadcast**: `quiz.lobby` (notifies all players of game changes)
+Make sure to set your environment variables in your deployment platform:
+- `VITE_PUB_KEY`: Your PubNub Publish Key
+- `VITE_SUB_KEY`: Your PubNub Subscribe Key
 
-### Active Game Lifecycle
-1. **Host launches** → Creates game ID, initializes Objects, broadcasts to lobby
-2. **Players auto-join** → Receive lobby broadcast, switch to new game automatically
-3. **Game progresses** → Questions, answers, scoring work as normal
-4. **Late joiners** → Fetch current state from Objects + History
-5. **Host can launch new games** → Process repeats, all players switch automatically
+## 🔒 Security Considerations
 
-### Checklist
-- [ ]  Host launches → players immediately join the new `gameId`.
-- [ ]  Questions publish on `quiz.question.<gameId>` and render live.
-- [ ]  Answers/events use `quiz.answers.<gameId>` / `quiz.events.<gameId>`.
-- [ ]  Late joiners fetch current question (history on `quiz.question.<gameId>`) and leaderboard (Objects).
-- [ ]  Players automatically switch when host launches new game.
+### Current Implementation
+- Demo keys are embedded in code (for development only)
+- No PAM (PubNub Access Manager) restrictions
+- Client-side authority model
+
+### Recommended for Production
+- **PubNub Functions**: Move referee logic to server-side
+- **PAM Setup**: Restrict channel permissions:
+  - Players: write to `quiz.answers.<gameId>` only
+  - Host: write to `quiz.events.<gameId>` and read from `quiz.answers.<gameId>`
+- **Environment Variables**: Never commit production keys to version control
+- **Message Encryption**: Enable cipher key for sensitive data
+
+## 🤝 Contributing
+
+This project was originally scaffolded with [Lovable](https://lovable.dev/projects/1b975cee-3400-430f-bd8f-b6b37ce3aba4) but is now maintained independently.
+
+### Development Guidelines
+
+1. Follow TypeScript best practices
+2. Use the existing hook patterns for PubNub integration
+3. Test with multiple browser tabs/windows
+4. Ensure proper cleanup of PubNub subscriptions
+5. Follow the established channel naming conventions
+
+### Key Files to Understand
+
+- `src/lib/pubnub.ts`: PubNub client configuration
+- `src/hooks/usePresence.ts`: Presence management (complex but crucial)
+- `src/hooks/usePubNubAnswers.ts`: Answer collection and scoring logic
+- `src/lib/objects.ts`: PubNub Objects integration for persistence
+
+## 📄 License
+
+This project is open source and available under the [MIT License](LICENSE).
+
+## 🆘 Support
+
+For PubNub-specific questions, refer to:
+- [PubNub Documentation](https://www.pubnub.com/docs/)
+- [PubNub JavaScript SDK](https://www.pubnub.com/docs/sdks/javascript/)
+
+For project-specific issues, please open an issue in this repository.
